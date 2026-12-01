@@ -48,24 +48,26 @@ function esc(s) {
 let schemaReady = false;
 async function ensureSchema(env) {
   if (schemaReady) return;
-  // D1 的 batch 对 DDL 支持不稳定，用 exec 一次执行多条建表语句更可靠
-  await env.DB.exec(`
-    CREATE TABLE IF NOT EXISTS relay_map (
+  // D1 的 exec() 对多语句 DDL 会报 "incomplete input"，
+  // 必须逐条 prepare().run()，每条语句单独执行。
+  const ddl = [
+    `CREATE TABLE IF NOT EXISTS relay_map (
       msg_id TEXT PRIMARY KEY,
       chat_id INTEGER NOT NULL,
       origin_id INTEGER,
       created_at INTEGER DEFAULT (unixepoch())
-    );
-    CREATE TABLE IF NOT EXISTS album_info (
+    )`,
+    `CREATE TABLE IF NOT EXISTS album_info (
       group_id TEXT PRIMARY KEY,
       info_msg_id INTEGER NOT NULL,
       created_at INTEGER DEFAULT (unixepoch())
-    );
-    CREATE TABLE IF NOT EXISTS meta (
+    )`,
+    `CREATE TABLE IF NOT EXISTS meta (
       k TEXT PRIMARY KEY,
       v TEXT
-    );
-  `);
+    )`,
+  ];
+  for (const sql of ddl) await env.DB.prepare(sql).run();
   schemaReady = true;
 }
 
